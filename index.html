@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+
+<title>Car Dodger</title>
+
+<style>
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+body {
+    background: #111;
+    font-family: Arial, sans-serif;
+    overflow: hidden;
+    touch-action: none;
+}
+
+#game {
+    position: relative;
+    width: 100vw;
+    max-width: 420px;
+    height: 100vh;
+    margin: auto;
+    overflow: hidden;
+    background: #333;
+}
+
+/* Road */
+#road {
+    position: absolute;
+    inset: 0;
+    background:
+        linear-gradient(
+            90deg,
+            #222 0%,
+            #333 5%,
+            #333 95%,
+            #222 100%
+        );
+}
+
+/* Road lines */
+.line {
+    position: absolute;
+    width: 8px;
+    height: 70px;
+    background: white;
+    left: 50%;
+    transform: translateX(-50%);
+    opacity: 0.8;
+}
+
+/* Score */
+#score {
+    position: absolute;
+    top: 15px;
+    left: 15px;
+    z-index: 20;
+    color: white;
+    font-size: 24px;
+    font-weight: bold;
+    text-shadow: 2px 2px #000;
+}
+
+/* Cars */
+.car {
+    position: absolute;
+    width: 48px;
+    height: 82px;
+    border-radius: 10px;
+    z-index: 10;
+}
+
+/* Player */
+#player {
+    background: linear-gradient(90deg, #e91e63, #ff4081);
+    bottom: 100px;
+    left: calc(50% - 24px);
+    box-shadow: 0 4px 10px #000;
+}
+
+/* Car windows */
+.car::before {
+    content: "";
+    position: absolute;
+    width: 30px;
+    height: 27px;
+    left: 9px;
+    top: 9px;
+    border-radius: 6px;
+    background: #9ee7ff;
+    border: 2px solid #222;
+}
+
+.car::after {
+    content: "";
+    position: absolute;
+    width: 30px;
+    height: 18px;
+    left: 9px;
+    bottom: 9px;
+    border-radius: 5px;
+    background: #222;
+}
+
+/* Controls */
+#controls {
+    position: absolute;
+    bottom: 20px;
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    padding: 0 30px;
+    z-index: 30;
+}
+
+.control {
+    width: 75px;
+    height: 60px;
+    border: none;
+    border-radius: 15px;
+    background: rgba(255,255,255,0.25);
+    color: white;
+    font-size: 30px;
+    font-weight: bold;
+    backdrop-filter: blur(5px);
+}
+
+.control:active {
+    background: rgba(255,255,255,0.45);
+}
+
+/* Start screen */
+#startScreen,
+#gameOver {
+    position: absolute;
+    inset: 0;
+    z-index: 50;
+    background: rgba(0,0,0,0.85);
+    color: white;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+}
+
+#startScreen h1,
+#gameOver h1 {
+    font-size: 42px;
+    margin-bottom: 10px;
+}
+
+#startScreen p,
+#gameOver p {
+    margin-bottom: 20px;
+    font-size: 18px;
+}
+
+.mainBtn {
+    border: none;
+    padding: 14px 35px;
+    border-radius: 12px;
+    background: #ff4081;
+    color: white;
+    font-size: 20px;
+    font-weight: bold;
+}
+</style>
+</head>
+
+<body>
+
+<div id="game">
+
+    <div id="road"></div>
+
+    <div id="score">Score: 0</div>
+
+    <div id="player" class="car"></div>
+
+    <div id="controls">
+        <button class="control" id="left">◀</button>
+        <button class="control" id="right">▶</button>
+    </div>
+
+    <div id="startScreen">
+        <h1>🚗 Car Dodger</h1>
+        <p>Avoid the cars!</p>
+        <button class="mainBtn" id="startBtn">START GAME</button>
+    </div>
+
+    <div id="gameOver" style="display:none;">
+        <h1>💥 GAME OVER</h1>
+        <p id="finalScore">Score: 0</p>
+        <button class="mainBtn" id="restartBtn">PLAY AGAIN</button>
+    </div>
+
+</div>
+
+<script>
+
+const game = document.getElementById("game");
+const player = document.getElementById("player");
+const scoreText = document.getElementById("score");
+
+const startScreen = document.getElementById("startScreen");
+const gameOverScreen = document.getElementById("gameOver");
+const finalScore = document.getElementById("finalScore");
+
+const leftBtn = document.getElementById("left");
+const rightBtn = document.getElementById("right");
+
+let playerX;
+let enemies = [];
+let score = 0;
+let speed = 4;
+let running = false;
+let leftPressed = false;
+let rightPressed = false;
+let lastTime = 0;
+let spawnTimer = 0;
+
+
+/* Create road lines */
+for (let i = 0; i < 7; i++) {
+
+    const line = document.createElement("div");
+
+    line.className = "line";
+    line.style.top = (i * 130 - 100) + "px";
+
+    game.appendChild(line);
+}
+
+
+/* Start */
+document.getElementById("startBtn").onclick = startGame;
+document.getElementById("restartBtn").onclick = startGame;
+
+
+function startGame() {
+
+    startScreen.style.display = "none";
+    gameOverScreen.style.display = "none";
+
+    enemies.forEach(car => car.remove());
+    enemies = [];
+
+    score = 0;
+    speed = 4;
+
+    scoreText.textContent = "Score: 0";
+
+    playerX = game.clientWidth / 2 - 24;
+
+    player.style.left = playerX + "px";
+
+    running = true;
+
+    lastTime = performance.now();
+    spawnTimer = 0;
+
+    requestAnimationFrame(gameLoop);
+}
+
+
+/* Controls */
+function moveLeft() {
+    leftPressed = true;
+}
+
+function stopLeft() {
+    leftPressed = false;
+}
+
+function moveRight() {
+    rightPressed = true;
+}
+
+function stopRight() {
+    rightPressed = false;
+}
+
+leftBtn.addEventListener("touchstart", e => {
+    e.preventDefault();
+    moveLeft();
+});
+
+leftBtn.addEventListener("touchend", e => {
+    e.preventDefault();
+    stopLeft();
+});
+
+rightBtn.addEventListener("touchstart", e => {
+    e.preventDefault();
+    moveRight();
+});
+
+rightBtn.addEventListener("touchend", e => {
+    e.preventDefault();
+    stopRight();
+});
+
+
+/* Keyboard */
+document.addEventListener("keydown", e => {
+
+    if (e.key === "ArrowLeft" || e.key.toLowerCase() === "a") {
+        leftPressed = true;
+    }
+
+    if (e.key === "ArrowRight" || e.key.toLowerCase() === "d") {
+        rightPressed = true;
+    }
+});
+
+document.addEventListener("keyup", e => {
+
+    if (e.key === "ArrowLeft" || e.key.toLowerCase() === "a") {
+        leftPressed = false;
+    }
+
+    if (e.key === "ArrowRight" || e.key.toLowerCase() === "d") {
+        rightPressed = false;
+    }
+});
+
+
+/* Create enemy */
+function createEnemy() {
+
+    const car = document.createElement("div");
+
+    car.className = "car";
+
+    const colors = [
+        "#2196f3",
+        "#4caf50",
+        "#ff9800",
+        "#9c27b0",
+        "#f44336"
+    ];
+
+    car.style.background =
+        colors[Math.floor(Math.random() * colors.length)];
+
+    const roadWidth = game.clientWidth;
+
+    const x = Math.random() * (roadWidth - 60) + 6;
+
+    car.style.left = x + "px";
+    car.style.top = "-100px";
+
+    game.appendChild(car);
+
+    enemies.push({
+        element: car,
+        x: x,
+        y: -100
+    });
+}
+
+
+/* Collision */
+function collision(a, b) {
+
+    const r1 = a.getBoundingClientRect();
+    const r2 = b.getBoundingClientRect();
+
+    return !(
+        r1.right < r2.left ||
+        r1.left > r2.right ||
+        r1.bottom < r2.top ||
+        r1.top > r2.bottom
+    );
+}
+
+
+/* Game loop */
+function gameLoop(time) {
+
+    if (!running) return;
+
+    const delta = time - lastTime;
+    lastTime = time;
+
+    /* Player movement */
+    if (leftPressed) {
+        playerX -= 0.35 * delta;
+    }
+
+    if (rightPressed) {
+        playerX += 0.35 * delta;
+    }
+
+    /* Keep player on road */
+    const maxX = game.clientWidth - 48;
+
+    if (playerX < 5) playerX = 5;
+    if (playerX > maxX - 5) playerX = maxX - 5;
+
+    player.style.left = playerX + "px";
+
+
+    /* Spawn enemies */
+    spawnTimer += delta;
+
+    if (spawnTimer > 900) {
+
+        createEnemy();
+
+        spawnTimer = 0;
+    }
+
+
+    /* Move enemies */
+    for (let i = enemies.length - 1; i >= 0; i--) {
+
+        const enemy = enemies[i];
+
+        enemy.y += speed * delta / 16;
+
+        enemy.element.style.top = enemy.y + "px";
+
+
+        /* Collision */
+        if (collision(player, enemy.element)) {
+
+            endGame();
+            return;
+        }
+
+
+        /* Remove old cars */
+        if (enemy.y > game.clientHeight + 100) {
+
+            enemy.element.remove();
+
+            enemies.splice(i, 1);
+
+            score++;
+
+            scoreText.textContent =
+                "Score: " + score;
+
+            /* Increase difficulty */
+            if (score % 10 === 0) {
+                speed += 0.5;
+            }
+        }
+    }
+
+
+    requestAnimationFrame(gameLoop);
+}
+
+
+/* Game over */
+function endGame() {
+
+    running = false;
+
+    finalScore.textContent =
+        "Your Score: " + score;
+
+    gameOverScreen.style.display = "flex";
+}
+
+</script>
+
+</body>
+  </html>
